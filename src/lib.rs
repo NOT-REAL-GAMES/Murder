@@ -14,6 +14,7 @@
 //! - [`ui`]: the editor shell (toolbar, hierarchy, inspector, status bar).
 
 pub mod actions;
+pub mod fields;
 pub mod icon;
 pub mod io;
 pub mod scene;

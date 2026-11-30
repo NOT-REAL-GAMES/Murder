@@ -3,8 +3,8 @@
 //! The static layout is written with BSN. Panels whose contents depend on the
 //! scene (hierarchy, inspector) are rebuilt by their own systems.
 
-mod hierarchy;
-mod inspector;
+pub mod hierarchy;
+pub mod inspector;
 
 use bevy::feathers::{
     FeathersPlugins,
@@ -36,7 +36,11 @@ impl Plugin for UiPlugin {
                 Update,
                 (
                     hierarchy::rebuild_hierarchy,
-                    inspector::rebuild_inspector,
+                    (
+                        inspector::rebuild_inspector,
+                        inspector::sync_inspector_values,
+                    )
+                        .chain(),
                     update_status_bar.run_if(resource_changed::<StatusMessage>),
                 ),
             );

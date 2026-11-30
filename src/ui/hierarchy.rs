@@ -1,6 +1,7 @@
 //! The hierarchy panel: a tree of every entity in the edited scene.
 
 use bevy::feathers::display::label;
+use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
 
 use crate::scene::EditorEntity;
@@ -116,11 +117,13 @@ fn select_row(
     click: On<PointerClick>,
     rows: Query<&HierarchyRow>,
     mut selection: ResMut<Selection>,
+    mut focus: ResMut<InputFocus>,
 ) {
     if click.button == PointerButton::Primary
         && let Ok(row) = rows.get(click.entity)
     {
         selection.0 = Some(row.0);
+        focus.clear();
     }
 }
 

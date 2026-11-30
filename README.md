@@ -37,6 +37,7 @@ On Linux you need the usual Bevy system packages (`libasound2-dev libudev-dev li
 | Arrow keys (Shift for bigger steps, Ctrl+Up/Down for height) | Nudge the selection |
 | Delete / Esc | Delete / deselect |
 | Ctrl+S / Ctrl+O | Save / load `assets/scenes/untitled.scn.ron` |
+| Inspector fields | Click to type a value, Enter to apply. Rotation is in degrees |
 
 # How it's put together
 
@@ -53,7 +54,7 @@ Each concern is its own plugin in `src/`:
 
 Roughly in order:
 
-1. **Editable inspector.** Turn the read-only, reflection-driven inspector into editable fields (numbers, colors, enums) using Feathers controls.
+1. ~~**Editable inspector.**~~ Numbers and toggles are editable; enum pickers, color pickers and renaming are still to do.
 2. **Undo/redo.** Make `EditorAction` reversible and keep a history stack.
 3. **Transform gizmos.** Drag handles for move/rotate/scale in the viewport.
 4. **Hierarchy editing.** Rename, reparent by drag and drop, multi-select, scrolling.

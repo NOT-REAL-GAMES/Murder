@@ -5,8 +5,10 @@
 //! palette a single place to hook in later.
 
 use bevy::input::ButtonInput;
+use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
 
+use crate::fields::{FieldRef, FieldValue};
 use crate::io;
 use crate::scene::{self, EditorEntity, PrimitiveShape};
 use crate::selection::Selection;
@@ -20,6 +22,8 @@ pub enum EditorAction {
     Deselect,
     /// Moves the selection by this offset in world space.
     NudgeSelected(Vec3),
+    /// Sets one field of a component, e.g. from the inspector.
+    SetField(FieldRef, FieldValue),
     Save,
     Load,
 }
@@ -86,6 +90,10 @@ pub fn run_action(world: &mut World, action: &EditorAction) {
             }
             return;
         }
+        EditorAction::SetField(field, value) => {
+            field.write(world, *value);
+            return;
+        }
         EditorAction::Save => match io::save_scene(world, io::DEFAULT_SCENE_PATH) {
             Ok(count) => format!("Saved {count} entities to {}", io::DEFAULT_SCENE_PATH),
             Err(err) => format!("Save failed: {err}"),
@@ -110,8 +118,13 @@ pub fn display_name(world: &World, entity: Entity) -> String {
 fn keyboard_shortcuts(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
+    focus: Res<InputFocus>,
     mut commands: Commands,
 ) {
+    // Keys belong to the focused widget while typing in a field.
+    if focus.get().is_some() {
+        return;
+    }
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
     // While flying the camera (right mouse held) WASD and friends belong to the camera.
     if mouse.pressed(MouseButton::Right) {
