@@ -75,26 +75,24 @@ impl Plugin for ScenePlugin {
         app.register_type::<EditorEntity>()
             .register_type::<Primitive>()
             .register_type::<PrimitiveShape>()
-            .add_observer(build_primitive)
+            .add_systems(PostUpdate, build_primitives)
             .add_systems(Startup, spawn_default_scene);
     }
 }
 
-/// Derives the renderable mesh and material whenever a [`Primitive`] is inserted or replaced.
-fn build_primitive(
-    insert: On<Insert<Primitive>>,
-    primitives: Query<&Primitive>,
+/// Derives the renderable mesh and material whenever a [`Primitive`] is added or edited.
+fn build_primitives(
+    primitives: Query<(Entity, &Primitive), Changed<Primitive>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
 ) {
-    let Ok(primitive) = primitives.get(insert.entity) else {
-        return;
-    };
-    commands.entity(insert.entity).insert((
-        Mesh3d(meshes.add(primitive.shape.mesh())),
-        MeshMaterial3d(materials.add(primitive.color)),
-    ));
+    for (entity, primitive) in &primitives {
+        commands.entity(entity).insert((
+            Mesh3d(meshes.add(primitive.shape.mesh())),
+            MeshMaterial3d(materials.add(primitive.color)),
+        ));
+    }
 }
 
 /// The bundle used for a new primitive in the edited scene.

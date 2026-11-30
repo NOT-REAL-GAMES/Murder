@@ -3,6 +3,7 @@
 use bevy::camera::RenderTarget;
 use bevy::camera::visibility::RenderLayers;
 use bevy::camera_controller::free_camera::{FreeCamera, FreeCameraPlugin, FreeCameraState};
+use bevy::input_focus::InputFocus;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
@@ -110,6 +111,7 @@ fn select_on_click(
     mut click: On<PointerClick>,
     editor_entities: Query<(), With<EditorEntity>>,
     mut selection: ResMut<Selection>,
+    mut focus: ResMut<InputFocus>,
 ) {
     if click.button != PointerButton::Primary || !editor_entities.contains(click.entity) {
         return;
@@ -117,6 +119,8 @@ fn select_on_click(
     // The first editor entity hit wins; don't let the click bubble to its parents.
     click.propagate(false);
     selection.0 = Some(click.entity);
+    // Hand the keyboard back to the editor's shortcuts.
+    focus.clear();
 }
 
 fn draw_selection(

@@ -8,6 +8,7 @@ use std::path::Path;
 
 use bevy::asset::{AssetPath, LoadFromPath, UntypedHandle};
 use bevy::ecs::entity::EntityHashMap;
+use bevy::ecs::entity_disabling::Disabled;
 use bevy::prelude::*;
 use bevy::world_serialization::serde::WorldDeserializer;
 use bevy::world_serialization::{DynamicWorld, DynamicWorldBuilder};
@@ -65,7 +66,8 @@ pub fn deserialize_scene(world: &mut World, ron: &str) -> Result<usize, String> 
 
 /// Despawns every entity in the edited scene.
 pub fn clear_scene(world: &mut World) {
-    let entities: Vec<Entity> = world.iter_entities_with::<EditorEntity>().collect();
+    // Includes soft-deleted entities (see `history`), which a load makes unreachable.
+    let entities: Vec<Entity> = world.iter_all_entities_with::<EditorEntity>().collect();
     for entity in entities {
         // A parent may already have taken its children with it.
         if let Ok(entity) = world.get_entity_mut(entity) {
@@ -103,13 +105,22 @@ impl LoadFromPath for NoExternalAssets {
     }
 }
 
-/// Small helper so callers don't have to build a query state.
+/// Small helpers so callers don't have to build a query state.
 trait IterEntitiesWith {
+    /// Entities with `C`, skipping soft-deleted ([`Disabled`]) ones.
     fn iter_entities_with<C: Component>(&self) -> impl Iterator<Item = Entity>;
+    /// Entities with `C`, including soft-deleted ones.
+    fn iter_all_entities_with<C: Component>(&self) -> impl Iterator<Item = Entity>;
 }
 
 impl IterEntitiesWith for World {
     fn iter_entities_with<C: Component>(&self) -> impl Iterator<Item = Entity> {
+        let disabled = self.component_id::<Disabled>();
+        self.iter_all_entities_with::<C>()
+            .filter(move |&e| disabled.is_none_or(|id| !self.entity(e).contains_id(id)))
+    }
+
+    fn iter_all_entities_with<C: Component>(&self) -> impl Iterator<Item = Entity> {
         let id = self.component_id::<C>();
         self.archetypes()
             .iter()

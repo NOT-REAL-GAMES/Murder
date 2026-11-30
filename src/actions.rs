@@ -5,8 +5,12 @@
 //! palette a single place to hook in later.
 
 use bevy::input::ButtonInput;
+use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
+use bevy::text::EditableText;
 
+use crate::fields::{FieldRef, FieldValue};
+use crate::history::{self, Change};
 use crate::io;
 use crate::scene::{self, EditorEntity, PrimitiveShape};
 use crate::selection::Selection;
@@ -20,6 +24,10 @@ pub enum EditorAction {
     Deselect,
     /// Moves the selection by this offset in world space.
     NudgeSelected(Vec3),
+    /// Sets one field of a component, e.g. from the inspector.
+    SetField(FieldRef, FieldValue),
+    Undo,
+    Redo,
     Save,
     Load,
 }
@@ -56,7 +64,9 @@ pub fn run_action(world: &mut World, action: &EditorAction) {
                 ))
                 .id();
             world.resource_mut::<Selection>().0 = Some(entity);
-            format!("Added {}", shape.label())
+            let label = format!("Added {}", shape.label());
+            history::record(world, label.clone(), Change::Spawn(entity));
+            label
         }
         EditorAction::SpawnPointLight => {
             let entity = world
@@ -65,14 +75,18 @@ pub fn run_action(world: &mut World, action: &EditorAction) {
                 )))
                 .id();
             world.resource_mut::<Selection>().0 = Some(entity);
-            "Added point light".to_string()
+            let label = "Added point light".to_string();
+            history::record(world, label.clone(), Change::Spawn(entity));
+            label
         }
         EditorAction::DeleteSelected => match selected {
             Some(entity) if world.get::<EditorEntity>(entity).is_some() => {
-                let name = display_name(world, entity);
-                world.despawn(entity);
+                let label = format!("Deleted {}", display_name(world, entity));
+                // Soft delete, so undo can bring it back. See `history`.
+                history::set_enabled(world, entity, false);
                 world.resource_mut::<Selection>().0 = None;
-                format!("Deleted {name}")
+                history::record(world, label.clone(), Change::Delete(entity));
+                label
             }
             _ => "Nothing selected".to_string(),
         },
@@ -81,17 +95,53 @@ pub fn run_action(world: &mut World, action: &EditorAction) {
             return;
         }
         EditorAction::NudgeSelected(offset) => {
-            if let Some(mut transform) = selected.and_then(|e| world.get_mut::<Transform>(e)) {
-                transform.translation += *offset;
+            let Some(entity) = selected else { return };
+            let Some(mut transform) = world.get_mut::<Transform>(entity) else {
+                return;
+            };
+            let old = transform.translation;
+            transform.translation += *offset;
+            let new = transform.translation;
+            let label = format!("Moved {}", display_name(world, entity));
+            history::record(world, label, Change::Move { entity, old, new });
+            return;
+        }
+        EditorAction::SetField(field, value) => {
+            if let Some(old) = field.write(world, *value)
+                && old != *value
+            {
+                let label = format!("Edited {}", display_name(world, field.entity));
+                history::record(
+                    world,
+                    label,
+                    Change::Field {
+                        field: field.clone(),
+                        old,
+                        new: *value,
+                    },
+                );
             }
             return;
         }
+        EditorAction::Undo => match history::undo(world) {
+            Some(label) => format!("Undid: {label}"),
+            None => "Nothing to undo".to_string(),
+        },
+        EditorAction::Redo => match history::redo(world) {
+            Some(label) => format!("Redid: {label}"),
+            None => "Nothing to redo".to_string(),
+        },
         EditorAction::Save => match io::save_scene(world, io::DEFAULT_SCENE_PATH) {
             Ok(count) => format!("Saved {count} entities to {}", io::DEFAULT_SCENE_PATH),
             Err(err) => format!("Save failed: {err}"),
         },
         EditorAction::Load => match io::load_scene(world, io::DEFAULT_SCENE_PATH) {
-            Ok(count) => format!("Loaded {count} entities from {}", io::DEFAULT_SCENE_PATH),
+            Ok(count) => {
+                // Entity ids from before the load are gone, so history can't refer to them.
+                history::clear(world);
+                world.resource_mut::<Selection>().0 = None;
+                format!("Loaded {count} entities from {}", io::DEFAULT_SCENE_PATH)
+            }
             Err(err) => format!("Load failed: {err}"),
         },
     };
@@ -110,8 +160,15 @@ pub fn display_name(world: &World, entity: Entity) -> String {
 fn keyboard_shortcuts(
     keys: Res<ButtonInput<KeyCode>>,
     mouse: Res<ButtonInput<MouseButton>>,
+    focus: Res<InputFocus>,
+    text_fields: Query<(), With<EditableText>>,
     mut commands: Commands,
 ) {
+    // Keys belong to the text field while typing in one. (Buttons take focus
+    // too when clicked, so only text fields count.)
+    if focus.get().is_some_and(|e| text_fields.contains(e)) {
+        return;
+    }
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
     // While flying the camera (right mouse held) WASD and friends belong to the camera.
     if mouse.pressed(MouseButton::Right) {
@@ -121,6 +178,17 @@ fn keyboard_shortcuts(
     let mut trigger = |action| commands.trigger(action);
     if ctrl && keys.just_pressed(KeyCode::KeyS) {
         trigger(EditorAction::Save);
+    }
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    if ctrl && keys.just_pressed(KeyCode::KeyZ) {
+        trigger(if shift {
+            EditorAction::Redo
+        } else {
+            EditorAction::Undo
+        });
+    }
+    if ctrl && keys.just_pressed(KeyCode::KeyY) {
+        trigger(EditorAction::Redo);
     }
     if ctrl && keys.just_pressed(KeyCode::KeyO) {
         trigger(EditorAction::Load);
