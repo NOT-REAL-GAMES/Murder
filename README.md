@@ -3,7 +3,7 @@ All code shown is presented as proof-of-concept and ***will be*** subject to cha
 
 ---
 
-![murder-logo](https://raw.githubusercontent.com/NOT-REAL-GAMES/Murder/refs/heads/master/murder-logo.svg)
+<p align="center"><img src="murder-logo.svg" alt="Murder logo" width="200"></p>
 
 
 # Murder
@@ -14,9 +14,58 @@ All code shown is presented as proof-of-concept and ***will be*** subject to cha
 
 ---
 
-### Murder is an editor for Bevy, built in ~~Bevy~~ a custom build of Bevy with minute changes. 
+### Murder is an editor for Bevy, built in Bevy.
 
-It is intended to be made ~~in accordance with the design principles laid out in [the design document](https://bevyengine.github.io/bevy_editor_prototypes/) made by the official Bevy team.~~ Disregard that: the design principles are a bit undecided as is as I prioritize trying different approaches to make a usable editor.
+This is the second iteration, started from scratch in November 2026 on **upstream Bevy 0.20** and **stable Rust**. No fork, no nightly. The first proof of concept lives on in the git history.
+
+---
+
+![The Murder editor: hierarchy, 3D viewport and inspector](docs/screenshot.png)
+
+# Running it
+
+```sh
+cargo run
+```
+
+On Linux you need the usual Bevy system packages (`libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev`). The first build compiles all of Bevy and takes a while.
+
+| Input | What it does |
+| --- | --- |
+| Right-drag in the viewport | Fly the camera (WASD to move, Q/E down/up, Shift to go faster) |
+| Left-click an object or a hierarchy row | Select it |
+| Arrow keys (Shift for bigger steps, Ctrl+Up/Down for height) | Nudge the selection |
+| Delete / Esc | Delete / deselect |
+| Ctrl+S / Ctrl+O | Save / load `assets/scenes/untitled.scn.ron` |
+
+# How it's put together
+
+Each concern is its own plugin in `src/`:
+
+- `scene` holds the *edited* scene. Anything the user authors carries `EditorEntity`, which is how the editor tells its own UI apart from your content. Authoring components such as `Primitive` are small and serializable; meshes and materials are derived from them.
+- `selection` tracks what is selected.
+- `actions` is the one door every change goes through (`EditorAction`). Toolbar buttons and shortcuts both trigger it, which is where undo/redo will hook in.
+- `io` saves and loads scenes with Bevy's world serialization, writing only an allowlist of authoring components.
+- `viewport` renders the scene into a UI node (`ViewportNode`), handles picking, the fly camera and gizmos.
+- `ui` is the shell, built with BSN and the Feathers widget set.
+
+# Roadmap
+
+Roughly in order:
+
+1. **Editable inspector.** Turn the read-only, reflection-driven inspector into editable fields (numbers, colors, enums) using Feathers controls.
+2. **Undo/redo.** Make `EditorAction` reversible and keep a history stack.
+3. **Transform gizmos.** Drag handles for move/rotate/scale in the viewport.
+4. **Hierarchy editing.** Rename, reparent by drag and drop, multi-select, scrolling.
+5. **Project model.** Open a real Bevy project folder, browse its assets, save scenes in BSN once the `.bsn` format ships.
+6. **Play mode.** Run the edited scene with the game's own systems, then return to the saved state.
+7. **Scripting.** Revisit the in-editor scripting idea from the first iteration, ideally on top of Bevy's reflection and remote protocol rather than a hand-rolled VM.
+
+# Lessons from the first iteration
+
+- Bevy now ships what we had to hack around: viewport-relative font sizes (`FontSize::VMin`), a camera controller, picking, an editor-style widget set, and BSN scenes.
+- The Bevy fork only existed to expose `DeferredWorld` internals. Hooks and observers with `Commands` cover that need without breaking Bevy's safety rules.
+- Keep editor state and scene state apart from the start, so saving, play mode and undo stay tractable.
 
 ---
 
