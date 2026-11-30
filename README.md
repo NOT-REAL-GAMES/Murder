@@ -58,7 +58,7 @@ Each concern is its own plugin in `src/`:
 Roughly in order:
 
 1. ~~**Editable inspector.**~~ Numbers and toggles are editable; enum pickers, color pickers and renaming are still to do.
-2. ~~**Undo/redo.**~~ Done for spawn, delete, move and field edits. Save/load clear the history.
+2. ~~**Undo/redo.**~~ Done for spawn, delete, move and field edits. Loading a scene clears the history.
 3. **Transform gizmos.** Drag handles for move/rotate/scale in the viewport.
 4. **Hierarchy editing.** Rename, reparent by drag and drop, multi-select, scrolling.
 5. **Project model.** Open a real Bevy project folder, browse its assets, save scenes in BSN once the `.bsn` format ships.
