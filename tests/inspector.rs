@@ -17,7 +17,7 @@ fn headless_app() -> App {
         .register_type::<PointLight>()
         .register_type::<DirectionalLight>()
         .init_resource::<StatusMessage>()
-        .add_plugins((ScenePlugin, SelectionPlugin));
+        .add_plugins((ScenePlugin, SelectionPlugin, murder::history::HistoryPlugin));
     app.update();
     app
 }

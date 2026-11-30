@@ -134,6 +134,12 @@ fn toolbar() -> impl Scene {
             --
             @action_button("Delete", EditorAction::DeleteSelected)
             --
+            Node { width: px(12) }
+            --
+            @action_button("Undo", EditorAction::Undo)
+            --
+            @action_button("Redo", EditorAction::Redo)
+            --
             Node { flex_grow: 1.0 }
             --
             @action_button("Load", EditorAction::Load)
@@ -189,7 +195,7 @@ fn status_bar() -> impl Scene {
             flex_shrink: 0.0,
         }
         Children [
-            @label_dim("Right-drag in the viewport to fly (WASD, Q/E). Arrows nudge, Delete removes, Ctrl+S saves.")
+            @label_dim("Right-drag in the viewport to fly (WASD, Q/E). Arrows nudge, Delete removes, Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl+S saves.")
             StatusText
         ]
     }

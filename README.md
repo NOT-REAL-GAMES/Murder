@@ -36,6 +36,7 @@ On Linux you need the usual Bevy system packages (`libasound2-dev libudev-dev li
 | Left-click an object or a hierarchy row | Select it |
 | Arrow keys (Shift for bigger steps, Ctrl+Up/Down for height) | Nudge the selection |
 | Delete / Esc | Delete / deselect |
+| Ctrl+Z / Ctrl+Shift+Z (or Ctrl+Y) | Undo / redo |
 | Ctrl+S / Ctrl+O | Save / load `assets/scenes/untitled.scn.ron` |
 | Inspector fields | Click to type a value, Enter to apply. Rotation is in degrees |
 
@@ -45,7 +46,9 @@ Each concern is its own plugin in `src/`:
 
 - `scene` holds the *edited* scene. Anything the user authors carries `EditorEntity`, which is how the editor tells its own UI apart from your content. Authoring components such as `Primitive` are small and serializable; meshes and materials are derived from them.
 - `selection` tracks what is selected.
-- `actions` is the one door every change goes through (`EditorAction`). Toolbar buttons and shortcuts both trigger it, which is where undo/redo will hook in.
+- `actions` is the one door every change goes through (`EditorAction`). Toolbar buttons and shortcuts both trigger it.
+- `history` records a reversible `Change` for each action. Deleting marks entities with Bevy's `Disabled` instead of despawning them, so undo keeps entity ids stable.
+- `fields` reads and writes single component fields through reflection; the inspector and undo both use it.
 - `io` saves and loads scenes with Bevy's world serialization, writing only an allowlist of authoring components.
 - `viewport` renders the scene into a UI node (`ViewportNode`), handles picking, the fly camera and gizmos.
 - `ui` is the shell, built with BSN and the Feathers widget set.
@@ -55,7 +58,7 @@ Each concern is its own plugin in `src/`:
 Roughly in order:
 
 1. ~~**Editable inspector.**~~ Numbers and toggles are editable; enum pickers, color pickers and renaming are still to do.
-2. **Undo/redo.** Make `EditorAction` reversible and keep a history stack.
+2. ~~**Undo/redo.**~~ Done for spawn, delete, move and field edits. Save/load clear the history.
 3. **Transform gizmos.** Drag handles for move/rotate/scale in the viewport.
 4. **Hierarchy editing.** Rename, reparent by drag and drop, multi-select, scrolling.
 5. **Project model.** Open a real Bevy project folder, browse its assets, save scenes in BSN once the `.bsn` format ships.

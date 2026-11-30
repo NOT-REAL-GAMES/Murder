@@ -15,7 +15,7 @@ fn headless_app() -> App {
         .register_type::<PointLight>()
         .register_type::<DirectionalLight>()
         .init_resource::<murder::actions::StatusMessage>()
-        .add_plugins((ScenePlugin, SelectionPlugin));
+        .add_plugins((ScenePlugin, SelectionPlugin, murder::history::HistoryPlugin));
     app.update();
     app
 }
@@ -90,7 +90,7 @@ fn actions_spawn_select_nudge_and_delete() {
     );
 
     run_action(world, &EditorAction::DeleteSelected);
-    assert!(world.get_entity(spawned).is_err());
+    assert!(is_deleted(world, spawned));
     assert_eq!(world.resource::<Selection>().0, None);
 }
 
@@ -109,7 +109,12 @@ fn deleting_a_parent_removes_its_children() {
         .id();
     world.resource_mut::<Selection>().0 = Some(parent);
     run_action(world, &EditorAction::DeleteSelected);
-    assert!(world.get_entity(child).is_err());
+    assert!(is_deleted(world, child));
+}
+
+/// Deleted entities are soft-deleted (see `murder::history`): gone from every default query.
+fn is_deleted(world: &mut World, entity: Entity) -> bool {
+    world.query::<Entity>().iter(world).all(|e| e != entity)
 }
 
 #[test]

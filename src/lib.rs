@@ -15,6 +15,7 @@
 
 pub mod actions;
 pub mod fields;
+pub mod history;
 pub mod icon;
 pub mod io;
 pub mod scene;
@@ -33,6 +34,7 @@ impl Plugin for MurderPlugin {
             scene::ScenePlugin,
             selection::SelectionPlugin,
             actions::ActionsPlugin,
+            history::HistoryPlugin,
             viewport::ViewportPlugin,
             ui::UiPlugin,
         ));

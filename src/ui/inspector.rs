@@ -19,6 +19,7 @@ use bevy::feathers::tokens;
 use bevy::input_focus::InputFocus;
 use bevy::prelude::*;
 use bevy::reflect::ReflectRef;
+use bevy::text::EditableText;
 use bevy::ui::Checked;
 use bevy::ui_widgets::ValueChange;
 
@@ -353,7 +354,10 @@ pub(super) fn rebuild_inspector(world: &mut World, mut last: Local<Option<Inspec
     {
         // Same widgets; values are synced separately. Read-only text changed? Refresh it,
         // but never while the user is typing into one of the fields.
-        let typing = world.resource::<InputFocus>().get().is_some();
+        let typing = world
+            .resource::<InputFocus>()
+            .get()
+            .is_some_and(|e| world.get::<EditableText>(e).is_some());
         if last.rows == rows || typing {
             return;
         }
