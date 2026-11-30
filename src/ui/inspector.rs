@@ -11,7 +11,7 @@
 use std::any::TypeId;
 
 use bevy::feathers::controls::{
-    AngleDegrees, FeathersCheckbox, FeathersNumberInput, NumberInputUnits, NumberInputValue,
+    FeathersCheckbox, FeathersNumberInput, NumberInputPrecision, NumberInputValue,
 };
 use bevy::feathers::display::{caption, label, label_dim};
 use bevy::feathers::theme::ThemeToken;
@@ -62,9 +62,11 @@ pub enum InspectorRow {
     },
 }
 
-/// Components the engine derives from others. Listed by name only to keep the panel readable.
-fn is_derived(type_id: TypeId) -> bool {
-    [
+/// Components the engine derives or manages itself (render caches, visibility
+/// bookkeeping, shadow cascades...). They're listed by name only: their values
+/// are huge, change every frame, and editing them does nothing useful.
+fn is_engine_managed(type_id: TypeId, type_path: &str, short_name: &str) -> bool {
+    let listed = [
         TypeId::of::<GlobalTransform>(),
         TypeId::of::<InheritedVisibility>(),
         TypeId::of::<ViewVisibility>(),
@@ -72,12 +74,28 @@ fn is_derived(type_id: TypeId) -> bool {
         TypeId::of::<MeshMaterial3d<StandardMaterial>>(),
         TypeId::of::<EditorEntity>(),
         TypeId::of::<Children>(),
-        TypeId::of::<bevy::camera::primitives::Aabb>(),
         TypeId::of::<bevy::picking::hover::PickingInteraction>(),
-        TypeId::of::<bevy::camera::visibility::VisibilityClass>(),
         TypeId::of::<bevy::transform::components::TransformTreeChanged>(),
     ]
-    .contains(&type_id)
+    .contains(&type_id);
+    let camera_internals = (type_path.starts_with("bevy_camera::primitives::")
+        || type_path.starts_with("bevy_camera::visibility::"))
+        && type_id != TypeId::of::<Visibility>();
+    listed || camera_internals || short_name.contains("Cascade") || short_name.contains("Cubemap")
+}
+
+/// Read-only values are shown on one line, cut to this many characters.
+const MAX_TEXT_CHARS: usize = 48;
+
+/// Makes a value fit on one line in the panel.
+fn one_line(text: &str) -> String {
+    let flat: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() <= MAX_TEXT_CHARS {
+        flat
+    } else {
+        let cut: String = flat.chars().take(MAX_TEXT_CHARS - 1).collect();
+        format!("{cut}…")
+    }
 }
 
 /// Lays out the inspector for `entity`.
@@ -99,12 +117,9 @@ pub fn inspect(world: &World, entity: Entity) -> Vec<InspectorRow> {
             unreflected += 1;
             continue;
         };
-        let name = registration
-            .type_info()
-            .type_path_table()
-            .short_path()
-            .to_string();
-        if is_derived(registration.type_id()) {
+        let path_table = registration.type_info().type_path_table();
+        let name = path_table.short_path().to_string();
+        if is_engine_managed(registration.type_id(), path_table.path(), &name) {
             derived.push(name);
             continue;
         }
@@ -152,7 +167,7 @@ pub fn inspect(world: &World, entity: Entity) -> Vec<InspectorRow> {
         if unreflected > 0 {
             derived.push(format!("{unreflected} unreflected"));
         }
-        rows.push(InspectorRow::Header("Derived".to_string()));
+        rows.push(InspectorRow::Header("Engine-managed".to_string()));
         rows.push(InspectorRow::Text {
             label: String::new(),
             depth: 0,
@@ -184,7 +199,7 @@ fn transform_rows(entity: Entity, rows: &mut Vec<InspectorRow>) {
     };
     rows.push(vector("translation"));
     rows.push(InspectorRow::Fields {
-        label: "rotation".to_string(),
+        label: "rotation (deg)".to_string(),
         depth: 0,
         fields: (0..3u8)
             .map(|axis| {
@@ -274,7 +289,7 @@ fn walk(
         rows.push(InspectorRow::Text {
             label,
             depth,
-            text: format!("{value:?}"),
+            text: one_line(&format!("{value:?}")),
         });
         return;
     }
@@ -411,6 +426,9 @@ fn row_node(depth: usize) -> Node {
         column_gap: px(4),
         margin: UiRect::left(px(depth as f32 * 10.0)),
         min_height: px(24),
+        // Never squash rows to fit the panel: that's what made text draw over
+        // its neighbours. The panel scrolls instead.
+        flex_shrink: 0.0,
         ..default()
     }
 }
@@ -428,6 +446,7 @@ fn spawn_row(
                 ChildOf(body),
                 Node {
                     margin: UiRect::top(px(8)),
+                    flex_shrink: 0.0,
                     ..default()
                 },
             ));
@@ -446,8 +465,12 @@ fn spawn_row(
             if !text.is_empty() {
                 commands.spawn_scene(label_dim(text.clone())).insert((
                     ChildOf(row),
+                    TextLayout::no_wrap(),
                     Node {
+                        flex_grow: 1.0,
+                        overflow: Overflow::clip(),
                         flex_shrink: 1.0,
+                        min_width: px(0),
                         ..default()
                     },
                 ));
@@ -470,15 +493,21 @@ fn spawn_row(
 }
 
 fn spawn_field_label(commands: &mut Commands, row: Entity, text: &str) {
-    commands.spawn_scene(label_dim(text.to_string())).insert((
-        ChildOf(row),
-        Node {
-            width: px(84),
-            flex_shrink: 0.0,
-            overflow: Overflow::clip(),
-            ..default()
-        },
-    ));
+    // Text doesn't clip itself, so the clipping box is a parent node.
+    let cell = commands
+        .spawn((
+            Node {
+                width: px(96),
+                flex_shrink: 0.0,
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            ChildOf(row),
+        ))
+        .id();
+    commands
+        .spawn_scene(label_dim(text.replace('_', " ")))
+        .insert((ChildOf(cell), TextLayout::no_wrap()));
 }
 
 fn axis_color(axis: &str) -> Option<ThemeToken> {
@@ -498,12 +527,6 @@ fn spawn_field(
     field: &FieldRef,
     value: Option<FieldValue>,
 ) {
-    let node = Node {
-        flex_grow: 1.0,
-        flex_basis: px(0),
-        min_width: px(0),
-        ..default()
-    };
     match (field.kind, value) {
         (FieldKind::Bool, value) => {
             let mut checkbox = commands.spawn_scene(bsn! {
@@ -533,25 +556,39 @@ fn spawn_field(
                 _ => None,
             };
             let sigil = axis_color(axis).unwrap_or(tokens::TEXT_INPUT_LABEL_BG);
-            let mut input = match text {
-                Some(text) => commands.spawn_scene(bsn! {
+            // Feathers shows a value at its full precision, so round what's displayed.
+            // `NumberInputPrecision` also rounds drags to the same step.
+            let precision = display_precision(kind);
+            let initial = round_to(initial, precision);
+            commands
+                .spawn_scene(bsn! {
                     @FeathersNumberInput { @sigil_color: sigil, @label_text: text }
-                }),
-                None => commands.spawn_scene(bsn! { @FeathersNumberInput }),
-            };
-            input
-                .insert((
-                    InspectorField(field.clone()),
-                    NumberInputValue::F32(initial),
-                    node,
-                    ChildOf(row),
-                ))
+                    Node {
+                        flex_grow: 1.0,
+                        flex_basis: px(0),
+                        min_width: px(0),
+                    }
+                    NumberInputPrecision(precision)
+                    NumberInputValue::F32(initial)
+                })
+                .insert((InspectorField(field.clone()), ChildOf(row)))
                 .observe(on_float_change);
-            if matches!(kind, FieldKind::TransformAngle(_)) {
-                input.insert(NumberInputUnits::new(&AngleDegrees));
-            }
         }
     }
+}
+
+/// Decimal places shown for a field: angles in degrees get 2, everything else 3.
+fn display_precision(kind: FieldKind) -> i32 {
+    match kind {
+        FieldKind::TransformAngle(_) => 2,
+        _ => 3,
+    }
+}
+
+fn round_to(value: f32, decimals: i32) -> f32 {
+    let factor = 10f32.powi(decimals);
+    // `+ 0.0` turns -0.0 into 0.0 so fields don't show "-0".
+    (value * factor).round() / factor + 0.0
 }
 
 fn on_float_change(
@@ -592,6 +629,14 @@ fn on_bool_change(
 
 /// Copies values from the scene into existing widgets, e.g. after a nudge or an undo.
 pub(super) fn sync_inspector_values(world: &mut World) {
+    // Leave the fields alone while one is being typed into.
+    if world
+        .resource::<InputFocus>()
+        .get()
+        .is_some_and(|e| world.get::<EditableText>(e).is_some())
+    {
+        return;
+    }
     let widgets: Vec<(Entity, FieldRef, Option<NumberInputValue>, bool)> = world
         .query::<(
             Entity,
@@ -605,11 +650,10 @@ pub(super) fn sync_inspector_values(world: &mut World) {
     for (widget, field, number, checked) in widgets {
         match (field.read(world), number) {
             (Some(FieldValue::Float(v)), Some(NumberInputValue::F32(shown)))
-                if (v - shown).abs() > 1e-6 =>
+                if round_to(v, display_precision(field.kind)) != shown =>
             {
-                world
-                    .entity_mut(widget)
-                    .insert(NumberInputValue::F32(v + 0.0));
+                let v = round_to(v, display_precision(field.kind));
+                world.entity_mut(widget).insert(NumberInputValue::F32(v));
             }
             (Some(FieldValue::Bool(v)), None) if v != checked => {
                 if v {

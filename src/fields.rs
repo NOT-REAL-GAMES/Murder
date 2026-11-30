@@ -16,7 +16,7 @@ pub enum FieldKind {
     Float,
     /// A `bool` at a reflect path.
     Bool,
-    /// One Euler angle (radians) of `Transform::rotation`: 0 = X (pitch), 1 = Y (yaw), 2 = Z (roll).
+    /// One Euler angle, in degrees, of `Transform::rotation`: 0 = X (pitch), 1 = Y (yaw), 2 = Z (roll).
     TransformAngle(u8),
 }
 
@@ -61,7 +61,7 @@ impl FieldRef {
             FieldKind::TransformAngle(axis) => {
                 let transform = component.downcast_ref::<Transform>()?;
                 Some(FieldValue::Float(
-                    euler_xyz(transform.rotation)[axis as usize],
+                    euler_xyz(transform.rotation)[axis as usize].to_degrees(),
                 ))
             }
             FieldKind::Float => component
@@ -89,7 +89,7 @@ impl FieldRef {
             (FieldKind::TransformAngle(axis), FieldValue::Float(angle)) => {
                 let transform = component.downcast_mut::<Transform>()?;
                 let mut euler = euler_xyz(transform.rotation);
-                euler[axis as usize] = angle;
+                euler[axis as usize] = angle.to_radians();
                 transform.rotation = Quat::from_euler(EulerRot::YXZ, euler[1], euler[0], euler[2]);
             }
             (FieldKind::Float, FieldValue::Float(v)) => {
