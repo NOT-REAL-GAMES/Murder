@@ -56,7 +56,7 @@ fn cube_exposes_transform_and_color_fields() {
     let labels: Vec<&str> = fields.iter().map(|(l, _)| l.as_str()).collect();
     for expected in [
         "translation.x",
-        "rotation.y",
+        "rotation (deg).y",
         "scale.z",
         "color.red",
         "color.alpha",
@@ -129,4 +129,45 @@ fn light_shadow_toggle_is_a_checkbox() {
             .unwrap()
             .shadow_maps_enabled
     );
+}
+
+#[test]
+fn light_inspector_hides_render_internals_and_keeps_text_short() {
+    let mut app = headless_app();
+    app.register_type::<bevy::light::CascadeShadowConfig>()
+        .register_type::<bevy::light::Cascades>()
+        .register_type::<bevy::camera::primitives::CascadesFrusta>()
+        .register_type::<bevy::camera::visibility::CascadesVisibleEntities>();
+    // Shadow cascades and frusta are filled in by the renderer; add the usual ones by hand.
+    let world = app.world_mut();
+    let sun = named(world, "Sun");
+    world.entity_mut(sun).insert((
+        bevy::light::CascadeShadowConfig::default(),
+        bevy::light::Cascades::default(),
+        bevy::camera::primitives::CascadesFrusta::default(),
+        bevy::camera::visibility::CascadesVisibleEntities::default(),
+    ));
+    let rows = inspect(world, sun);
+
+    let headers: Vec<&str> = rows
+        .iter()
+        .filter_map(|r| match r {
+            InspectorRow::Header(h) => Some(h.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        headers.iter().all(|h| !h.contains("Cascade")),
+        "render internals should be collapsed: {headers:?}"
+    );
+    assert!(headers.contains(&"DirectionalLight"), "{headers:?}");
+
+    for row in &rows {
+        if let InspectorRow::Text { text, .. } = row
+            && !matches!(rows.last(), Some(InspectorRow::Text { text: last, .. }) if last == text)
+        {
+            assert!(!text.contains('\n'), "multi-line value: {text}");
+            assert!(text.chars().count() <= 48, "value too long: {text}");
+        }
+    }
 }

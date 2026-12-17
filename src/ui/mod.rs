@@ -15,6 +15,8 @@ use bevy::feathers::{
     theme::{ThemeBackgroundColor, UiTheme},
     tokens,
 };
+use bevy::input::mouse::{AccumulatedMouseScroll, MouseScrollUnit};
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
@@ -42,6 +44,7 @@ impl Plugin for UiPlugin {
                     )
                         .chain(),
                     update_status_bar.run_if(resource_changed::<StatusMessage>),
+                    scroll_panels,
                 ),
             );
     }
@@ -168,7 +171,8 @@ fn hierarchy_pane() -> impl Scene {
             @pane_header() Children [ @label("Hierarchy") ]
             --
             @pane_body()
-            Node { flex_grow: 1.0, flex_basis: px(0), min_height: px(0), overflow: Overflow::clip_y(), row_gap: px(1) }
+            Node { flex_grow: 1.0, flex_basis: px(0), min_height: px(0), overflow: Overflow::scroll_y(), row_gap: px(1) }
+            WheelScroll
             HierarchyList
         ]
     }
@@ -182,7 +186,8 @@ fn inspector_pane() -> impl Scene {
             @pane_header() Children [ @label("Inspector") ]
             --
             @pane_body()
-            Node { flex_grow: 1.0, flex_basis: px(0), min_height: px(0), overflow: Overflow::clip_y() }
+            Node { flex_grow: 1.0, flex_basis: px(0), min_height: px(0), overflow: Overflow::scroll_y() }
+            WheelScroll
             InspectorBody
         ]
     }
@@ -198,5 +203,32 @@ fn status_bar() -> impl Scene {
             @label_dim("Right-drag in the viewport to fly (WASD, Q/E). Arrows nudge, Delete removes, Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl+S saves.")
             StatusText
         ]
+    }
+}
+
+/// Panels that scroll with the mouse wheel while hovered.
+#[derive(Component, Default, Clone)]
+#[require(Hovered, ScrollPosition)]
+pub struct WheelScroll;
+
+fn scroll_panels(
+    wheel: Res<AccumulatedMouseScroll>,
+    mut panels: Query<(&Hovered, &mut ScrollPosition, &ComputedNode), With<WheelScroll>>,
+) {
+    if wheel.delta.y == 0.0 {
+        return;
+    }
+    let lines = match wheel.unit {
+        MouseScrollUnit::Line => wheel.delta.y * 24.0,
+        MouseScrollUnit::Pixel => wheel.delta.y,
+    };
+    for (hovered, mut position, computed) in &mut panels {
+        if !hovered.0 {
+            continue;
+        }
+        let max = ((computed.content_size() - computed.size()) * computed.inverse_scale_factor())
+            .y
+            .max(0.0);
+        position.y = (position.y - lines).clamp(0.0, max);
     }
 }
